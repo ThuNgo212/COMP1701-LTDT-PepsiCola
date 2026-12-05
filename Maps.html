@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Travel Planner - Tham quan thành phố</title>
+
+    <!-- Thu vien Leaflet -->
+    <link
+        rel="stylesheet"
+        href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    />
+
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            background-color: #f4f6f8;
+        }
+
+        .header {
+            height: 65px;
+            background-color: #198754;
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 25px;
+            font-size: 22px;
+            font-weight: bold;
+        }
+
+        .container {
+            display: flex;
+            height: calc(100vh - 65px);
+        }
+
+        /* Bang thong tin ben trai */
+        .sidebar {
+            width: 340px;
+            background-color: white;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: 2px 0 5px rgba(0,0,0,0.1);
+        }
+
+        .sidebar h3 {
+            margin-bottom: 15px;
+            color: #198754;
+        }
+
+        .label {
+            display: block;
+            font-weight: bold;
+            margin: 14px 0 6px;
+        }
+
+        /* O nhap chu (tim kiem) */
+        input[type="text"] {
+            width: 100%;
+            padding: 9px;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        /* Goi y diem xuat phat */
+        .search-box {
+            position: relative;
+        }
+
+        .suggest {
+            display: none;
+            position: absolute;
+            left: 0;
+            right: 0;
+            max-height: 190px;
+            overflow-y: auto;
+            background-color: white;
+            border: 1px solid #ccc;
+            border-radius: 6px;
+            list-style: none;
+            z-index: 1000;
+            box-shadow: 0 3px 8px rgba(0,0,0,0.15);
+        }
+
+        .suggest li {
+            padding: 9px;
+            cursor: pointer;
+        }
+
+        .suggest li:hover {
+            background-color: #e8f5e9;
+        }
+
+        /* Danh sach dia diem co o tick */
+        .dest-list {
+            margin-top: 8px;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #eee;
+            border-radius: 6px;
+        }
+
+        .dest-list label {
+            display: block;
+            padding: 8px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+        }
+
+        .dest-list label:hover {
+            background-color: #f1f8f4;
+        }
+
+        .dest-list input {
+            margin-right: 8px;
+        }
+
+        .info-box {
+            background-color: #f1f8f4;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 15px;
+        }
+
+        .info-box p {
+            margin: 8px 0;
+        }
+
+        .route-list {
+            margin: 15px 0;
+            padding-left: 25px;
+        }
+
+        .route-list li {
+            padding: 8px 0;
+            border-bottom: 1px solid #eee;
+        }
+
+        .route-list small {
+            color: #666;
+        }
+
+        .distance {
+            background-color: #e8f5e9;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+        }
+
+        .distance strong {
+            color: #198754;
+            font-size: 22px;
+        }
+
+        button {
+            width: 100%;
+            padding: 11px;
+            margin-top: 12px;
+            background-color: #198754;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background-color: #146c43;
+        }
+
+        button.secondary {
+            background-color: #6c757d;
+        }
+
+        button.secondary:hover {
+            background-color: #565e64;
+        }
+
+        /* Khu vuc ban do */
+        #map {
+            flex: 1;
+            height: 100%;
+        }
+
+        .note {
+            color: #666;
+            font-size: 12px;
+            margin-top: 12px;
+            line-height: 1.5;
+        }
+
+        /* Cham tron co so thu tu tren ban do */
+        .diem {
+            width: 28px;
+            height: 28px;
+            line-height: 24px;
+            border-radius: 50%;
+            color: white;
+            font-weight: bold;
+            font-size: 13px;
+            text-align: center;
+            border: 2px solid white;
+            box-shadow: 0 0 4px #555;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="header">
+        Travel Planner - Hành trình khám phá thành phố
+    </div>
+
+    <div class="container">
+
+        <!-- Bang dieu khien ben trai -->
+        <div class="sidebar">
+
+            <h3>Chọn hành trình</h3>
+
+            <!-- Buoc 1: nhap diem xuat phat -->
+            <label class="label">Điểm xuất phát</label>
+            <div class="search-box">
+                <input
+                    type="text"
+                    id="startInput"
+                    placeholder="Nhập để tìm điểm xuất phát..."
+                    autocomplete="off"
+                />
+                <ul class="suggest" id="startSuggest"></ul>
+            </div>
+
+            <!-- Buoc 2: tim kiem va tick cac diem den -->
+            <label class="label">Địa điểm muốn tham quan</label>
+            <input
+                type="text"
+                id="destSearch"
+                placeholder="Tìm kiếm địa điểm..."
+                autocomplete="off"
+            />
+            <div class="dest-list" id="destList"></div>
+            <p class="note" id="selectedCount">Đã chọn: 0 địa điểm</p>
+
+            <!-- Buoc 3: tim duong -->
+            <button onclick="findRoute()">Tìm đường đi ngắn nhất</button>
+            <button class="secondary" onclick="resetAll()">Xóa lựa chọn</button>
+
+            <h3 style="margin-top: 25px;">Kết quả hành trình</h3>
+
+            <div class="info-box">
+                <p><strong>Điểm xuất phát:</strong></p>
+                <p id="startPoint">Chưa chọn</p>
+            </div>
+
+            <p><strong>Thứ tự tham quan:</strong></p>
+
+            <ol class="route-list" id="routeList">
+                <li>Chưa có kết quả</li>
+            </ol>
+
+            <div class="distance">
+                <p>Tổng khoảng cách</p>
+                <strong id="totalDistance">0 km</strong>
+            </div>
+
+            <p class="note">
+                Chú thích: xanh lá = xuất phát, cam = điểm cần thăm
+                (số là thứ tự), đỏ = lộ trình ngắn nhất.<br>
+                Bản đồ sử dụng dữ liệu OpenStreetMap.
+            </p>
+
+        </div>
+
+        <!-- Ban do -->
+        <div id="map"></div>
+
+    </div>
+
+    <!-- Thu vien Leaflet -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <script>
+
+        // ==============================================================
+        // 1. DU LIEU (giong file dia_diem.txt)
+        // ==============================================================
+
+        // Danh sach dia diem (TP. Ho Chi Minh). Chi so 0 = id 1, chi so 1 = id 2, ...
+        const DANH_SACH_DIA_DIEM = [
+            { name: "Dinh Độc Lập",                   address: "135 Nam Kỳ Khởi Nghĩa, TP. Hồ Chí Minh", lat: 10.7769, lng: 106.6953, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Nhà thờ Đức Bà",                 address: "1 Công xã Paris, TP. Hồ Chí Minh",       lat: 10.7798, lng: 106.6990, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Bưu điện Thành phố",             address: "2 Công xã Paris, TP. Hồ Chí Minh",       lat: 10.7799, lng: 106.6998, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Phố đi bộ Nguyễn Huệ",           address: "Đường Nguyễn Huệ, TP. Hồ Chí Minh",      lat: 10.7745, lng: 106.7035, openingHours: "Cả ngày" },
+            { name: "Chợ Bến Thành",                  address: "Đường Lê Lợi, TP. Hồ Chí Minh",          lat: 10.7725, lng: 106.6980, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Bảo tàng Chứng tích Chiến tranh", address: "28 Võ Văn Tần, TP. Hồ Chí Minh",        lat: 10.7794, lng: 106.6922, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Nhà hát Thành phố",              address: "7 Công trường Lam Sơn, TP. Hồ Chí Minh", lat: 10.7767, lng: 106.7030, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Tòa nhà Bitexco",                address: "2 Hải Triều, TP. Hồ Chí Minh",           lat: 10.7717, lng: 106.7044, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Thảo Cầm Viên Sài Gòn",          address: "2 Nguyễn Bỉnh Khiêm, TP. Hồ Chí Minh",   lat: 10.7875, lng: 106.7050, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Bến Nhà Rồng",                   address: "1 Nguyễn Tất Thành, TP. Hồ Chí Minh",    lat: 10.7681, lng: 106.7068, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Chùa Ngọc Hoàng",                address: "73 Mai Thị Lựu, TP. Hồ Chí Minh",        lat: 10.7919, lng: 106.6985, openingHours: "Tham khảo giờ mở cửa chính thức" },
+            { name: "Landmark 81",                    address: "720A Điện Biên Phủ, TP. Hồ Chí Minh",    lat: 10.7950, lng: 106.7218, openingHours: "Tham khảo giờ mở cửa chính thức" }
+        ];
+
+        // Danh sach duong di: [id dia diem A, id dia diem B, khoang cach km]
+        const DANH_SACH_DUONG = [
+            [1, 2, 0.8], [1, 6, 0.8], [1, 5, 1.3],
+            [2, 3, 0.1], [2, 7, 1.0], [2, 9, 1.9], [2, 11, 2.0],
+            [3, 4, 1.1], [5, 4, 1.1], [4, 7, 0.3], [4, 8, 0.5],
+            [8, 10, 1.8], [5, 10, 2.3], [9, 11, 1.2], [6, 11, 2.2],
+            [9, 12, 3.9], [8, 12, 6.0]
+        ];
+
+
+        // ==============================================================
+        // 2. DO THI VA THUAT TOAN DIJKSTRA
+        // ==============================================================
+
+        // Xay dung danh sach ke: graph[u] = cac duong di ra tu u
+        const graph = DANH_SACH_DIA_DIEM.map(() => []);
+
+        DANH_SACH_DUONG.forEach(road => {
+            const a = road[0] - 1;      // id bat dau tu 1, chi so bat dau tu 0
+            const b = road[1] - 1;
+            const km = road[2];
+
+            graph[a].push({ to: b, km: km });   // duong hai chieu
+            graph[b].push({ to: a, km: km });
+        });
+
+
+        // Dijkstra: tim duong ngan nhat tu "source" den moi dia diem
+        function dijkstra(source) {
+
+            const n = DANH_SACH_DIA_DIEM.length;
+
+            const dist = new Array(n).fill(Infinity);   // khoang cach ngan nhat
+            const prev = new Array(n).fill(-1);         // diem dung truoc (de truy vet)
+            const done = new Array(n).fill(false);      // da xu ly xong chua
+
+            dist[source] = 0;
+
+            for (let k = 0; k < n; k++) {
+
+                // Chon diem chua xu ly co khoang cach nho nhat
+                let u = -1;
+                for (let i = 0; i < n; i++) {
+                    if (!done[i] && (u === -1 || dist[i] < dist[u])) {
+                        u = i;
+                    }
+                }
+
+                if (u === -1 || dist[u] === Infinity) break;
+
+                done[u] = true;
+
+                // Cap nhat (relax) cac diem ke voi u
+                graph[u].forEach(edge => {
+                    if (dist[u] + edge.km < dist[edge.to]) {
+                        dist[edge.to] = dist[u] + edge.km;
+                        prev[edge.to] = u;
+                    }
+                });
+            }
+
+            return { dist: dist, prev: prev };
+        }
+
+
+        // Dung lai duong di tu nguon den "target" nho mang prev
+        function tracePath(prev, target) {
+
+            const path = [];
+
+            for (let v = target; v !== -1; v = prev[v]) {
+                path.push(v);
+            }
+
+            return path.reverse();
+        }
+
+
+        // Lap lo trinh: luon di den diem CHUA THAM gan nhat
+        // (giong ham lapLoTrinh trong Thamquan.cpp)
+        function planRoute(start, targets) {
+
+            const route = [start];      // thu tu tham quan
+            const legs = [];            // thong tin tung chang
+            let path = [start];         // duong di day du
+            let distance = 0;
+
+            let remaining = targets.slice();
+            let current = start;
+
+            while (remaining.length > 0) {
+
+                const result = dijkstra(current);
+
+                // Tim diem chua tham co khoang cach nho nhat
+                let best = remaining[0];
+                remaining.forEach(id => {
+                    if (result.dist[id] < result.dist[best]) best = id;
+                });
+
+                if (result.dist[best] === Infinity) {
+                    return null;        // khong co duong den diem nay
+                }
+
+                const legPath = tracePath(result.prev, best);
+
+                legs.push({ to: best, km: result.dist[best], path: legPath });
+                route.push(best);
+                path = path.concat(legPath.slice(1));   // bo diem dau vi da co
+                distance += result.dist[best];
+
+                remaining = remaining.filter(id => id !== best);
+                current = best;
+            }
+
+            return { route: route, path: path, legs: legs, distance: distance };
+        }
+
+
+        // ==============================================================
+        // 3. BAN DO
+        // ==============================================================
+
+        // Khoi tao ban do tai TP. Ho Chi Minh
+        const map = L.map('map').setView(
+            [10.7769, 106.7009],
+            13
+        );
+
+        // Them lop ban do OpenStreetMap
+        L.tileLayer(
+            'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+            {
+                attribution: '&copy; OpenStreetMap contributors'
+            }
+        ).addTo(map);
+
+
+        // Luu cac marker va duong di hien tai
+        let markers = [];
+        let routeLine = null;
+
+
+        // Xoa duong di do tren ban do
+        function clearRouteLine() {
+            if (routeLine) {
+                map.removeLayer(routeLine);
+                routeLine = null;
+            }
+        }
+
+
+        // Tao cham tron (co so thu tu) de dat len ban do
+        function createIcon(color, label) {
+            return L.divIcon({
+                className: '',
+                html: '<div class="diem" style="background:' + color + '">' + label + '</div>',
+                iconSize: [28, 28],
+                iconAnchor: [14, 14]
+            });
+        }
+
+
+        // Ve tat ca dia diem len ban do
+        //   route = thu tu tham quan neu da tim duong, nguoc lai la null
+        function drawMarkers(route) {
+
+            markers.forEach(marker => {
+                map.removeLayer(marker);
+            });
+            markers = [];
+
+            DANH_SACH_DIA_DIEM.forEach((place, index) => {
+
+                // Chon mau va nhan:
+                //   xanh la = xuat phat, cam = diem tham quan, xam = dia diem khac
+                let icon = createIcon('#8c8c8c', '');
+
+                if (route) {
+                    const order = route.indexOf(index);
+                    if (order === 0)     icon = createIcon('#198754', 'BĐ');
+                    else if (order > 0)  icon = createIcon('#fd7e14', order);
+                } else {
+                    if (index === startId)          icon = createIcon('#198754', 'BĐ');
+                    else if (selected.has(index))   icon = createIcon('#fd7e14', '');
+                }
+
+                const marker = L.marker(
+                    [place.lat, place.lng],
+                    { icon: icon }
+                ).addTo(map);
+
+                marker.bindPopup(`
+                    <b>${escapeHTML(place.name)}</b><br>
+                    Địa chỉ: ${escapeHTML(place.address)}<br>
+                    Giờ mở cửa: ${escapeHTML(place.openingHours)}
+                `);
+
+                markers.push(marker);
+            });
+        }
+
+
+        // Hien thi ket qua hanh trinh len ban do va bang ben trai
+        function displayRoute(data) {
+
+            drawMarkers(data.route);
+            clearRouteLine();
+
+            // Ve duong noi cac dia diem theo duong di ngan nhat
+            const coordinates = data.path.map(index => [
+                DANH_SACH_DIA_DIEM[index].lat,
+                DANH_SACH_DIA_DIEM[index].lng
+            ]);
+
+            routeLine = L.polyline(
+                coordinates,
+                {
+                    color: '#dc3545',
+                    weight: 5,
+                    opacity: 0.8
+                }
+            ).addTo(map);
+
+            // Dua ban do den khu vuc co hanh trinh
+            map.fitBounds(routeLine.getBounds(), {
+                padding: [40, 40]
+            });
+
+            // Hien thi diem xuat phat
+            document.getElementById('startPoint').textContent =
+                DANH_SACH_DIA_DIEM[data.route[0]].name;
+
+            // Hien thi danh sach tham quan kem quang duong tung chang
+            const routeList = document.getElementById('routeList');
+            routeList.innerHTML = '';
+
+            data.legs.forEach(leg => {
+
+                const names = leg.path.map(i => DANH_SACH_DIA_DIEM[i].name);
+
+                const item = document.createElement('li');
+                item.innerHTML =
+                    '<b>' + escapeHTML(DANH_SACH_DIA_DIEM[leg.to].name) + '</b>' +
+                    ' (' + leg.km.toFixed(1) + ' km)<br>' +
+                    '<small>' + escapeHTML(names.join(' → ')) + '</small>';
+
+                routeList.appendChild(item);
+            });
+
+            // Hien thi tong khoang cach
+            document.getElementById('totalDistance').textContent =
+                data.distance.toFixed(1) + ' km';
+        }
+
+
+        // Xoa ket qua cu (khi nguoi dung doi lua chon)
+        function resetResult() {
+
+            clearRouteLine();
+
+            document.getElementById('startPoint').textContent =
+                startId >= 0 ? DANH_SACH_DIA_DIEM[startId].name : 'Chưa chọn';
+
+            document.getElementById('routeList').innerHTML =
+                '<li>Chưa có kết quả</li>';
+
+            document.getElementById('totalDistance').textContent = '0 km';
+        }
+
+
+        // Ham chong chen ma HTML vao popup
+        function escapeHTML(value) {
+
+            return String(value).replace(/[&<>"']/g, char => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#39;'
+            })[char]);
+        }
+
+
+        // ==============================================================
+        // 4. NHAP LIEU: DIEM XUAT PHAT VA CAC DIEM DEN
+        // ==============================================================
+
+        let startId = -1;               // chi so diem xuat phat (-1 = chua chon)
+        const selected = new Set();     // cac chi so diem muon tham quan
+
+        const startInput   = document.getElementById('startInput');
+        const startSuggest = document.getElementById('startSuggest');
+        const destSearch   = document.getElementById('destSearch');
+        const destList     = document.getElementById('destList');
+
+
+        // Bo dau tieng Viet de go "ho tay" van tim ra "Hồ Tây"
+        function normalize(text) {
+            return text
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .replace(/đ/g, 'd')
+                .replace(/Đ/g, 'D')
+                .toLowerCase();
+        }
+
+
+        // Moi khi lua chon thay doi: ve lai marker, xoa ket qua cu
+        function onSelectionChange() {
+            drawMarkers(null);
+            resetResult();
+            document.getElementById('selectedCount').textContent =
+                'Đã chọn: ' + selected.size + ' địa điểm';
+        }
+
+
+        // --- Diem xuat phat: go chu de tim, bam vao goi y de chon ---
+
+        function showStartSuggest() {
+
+            const keyword = normalize(startInput.value);
+
+            startSuggest.innerHTML = '';
+
+            DANH_SACH_DIA_DIEM.forEach((place, index) => {
+
+                if (!normalize(place.name).includes(keyword)) return;
+
+                const li = document.createElement('li');
+                li.textContent = place.name;
+                li.addEventListener('mousedown', () => chooseStart(index));
+                startSuggest.appendChild(li);
+            });
+
+            startSuggest.style.display =
+                startSuggest.children.length > 0 ? 'block' : 'none';
+        }
+
+        function chooseStart(index) {
+
+            startId = index;
+            startInput.value = DANH_SACH_DIA_DIEM[index].name;
+            startSuggest.style.display = 'none';
+
+            selected.delete(index);     // diem xuat phat khong can chon lam diem den
+            renderDestList();
+            onSelectionChange();
+        }
+
+        startInput.addEventListener('input', () => {
+            startId = -1;               // nguoi dung dang go lai -> chua chon
+            showStartSuggest();
+            renderDestList();
+            onSelectionChange();
+        });
+
+        startInput.addEventListener('focus', showStartSuggest);
+
+        startInput.addEventListener('blur', () => {
+            startSuggest.style.display = 'none';
+        });
+
+
+        // --- Diem den: o tim kiem loc danh sach, tick de chon ---
+
+        function renderDestList() {
+
+            const keyword = normalize(destSearch.value);
+
+            destList.innerHTML = '';
+
+            DANH_SACH_DIA_DIEM.forEach((place, index) => {
+
+                if (index === startId) return;                        // an diem xuat phat
+                if (!normalize(place.name).includes(keyword)) return; // khong khop tu khoa
+
+                const label = document.createElement('label');
+
+                const checkbox = document.createElement('input');
+                checkbox.type = 'checkbox';
+                checkbox.checked = selected.has(index);
+                checkbox.addEventListener('change', () => {
+                    if (checkbox.checked) selected.add(index);
+                    else selected.delete(index);
+                    onSelectionChange();
+                });
+
+                label.appendChild(checkbox);
+                label.appendChild(document.createTextNode(place.name));
+                destList.appendChild(label);
+            });
+
+            if (destList.children.length === 0) {
+                destList.innerHTML = '<label>Không tìm thấy địa điểm</label>';
+            }
+        }
+
+        destSearch.addEventListener('input', renderDestList);
+
+
+        // --- Nut "Tim duong di ngan nhat" ---
+        function findRoute() {
+
+            if (startId < 0) {
+                alert("Hãy chọn điểm xuất phát từ danh sách gợi ý!");
+                return;
+            }
+
+            if (selected.size === 0) {
+                alert("Hãy chọn ít nhất một địa điểm muốn tham quan!");
+                return;
+            }
+
+            const data = planRoute(startId, Array.from(selected));
+
+            if (data === null) {
+                alert("Không tìm được đường đi tới một trong các địa điểm!");
+                return;
+            }
+
+            displayRoute(data);
+        }
+
+
+        // --- Nut "Xoa lua chon" ---
+        function resetAll() {
+
+            startId = -1;
+            selected.clear();
+            startInput.value = '';
+            destSearch.value = '';
+
+            renderDestList();
+            onSelectionChange();
+
+            map.setView([10.7769, 106.7009], 13);
+        }
+
+
+        // Hien thi ban do va danh sach khi mo trang
+        renderDestList();
+        drawMarkers(null);
+
+    </script>
+
+</body>
+</html>
