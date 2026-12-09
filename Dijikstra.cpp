@@ -1,4 +1,4 @@
-#include "Djikstra.h"
+#include "Dijkstra.h"
 #include <queue>
 #include <algorithm>
 using namespace std;
