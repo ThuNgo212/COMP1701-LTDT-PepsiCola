@@ -14,11 +14,14 @@ private:
     string moTa;
     double viDo;
     double kinhDo;
+    string gioMoCua;
 
 public:
+    // Constructor
     DiaDiem();
     DiaDiem(string ma, string ten, string dc,
-            string mota, double vd, double kd);
+            string mota, double vd, double kd,
+            string gio);
 
     // Getter
     string getMaDiaDiem() const;
@@ -27,6 +30,7 @@ public:
     string getMoTa() const;
     double getViDo() const;
     double getKinhDo() const;
+    string getGioMoCua() const;
 
     // Setter
     void setMaDiaDiem(string ma);
@@ -35,15 +39,17 @@ public:
     void setMoTa(string mota);
     void setViDo(double vd);
     void setKinhDo(double kd);
+    void setGioMoCua(string gio);
 
     // Hien thi
     void hienThi() const;
 
-    // Quan ly file va danh sach dia diem
+    // Quan ly file
     static void khoiTaoFile();
     static vector<DiaDiem> docFile();
     static void ghiFile(const vector<DiaDiem>& ds);
 
+    // Them, xoa dia diem
     static bool themDiaDiem(vector<DiaDiem>& ds,
                             const DiaDiem& dd);
 
