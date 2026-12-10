@@ -1,172 +1,62 @@
-#include "ThamQuan.h"
 #include "Dijkstra.h"
-#include <iostream>
+#include <queue>
 #include <algorithm>
 using namespace std;
 
-ThamQuan::ThamQuan(const DoThi& g, const vector<DiaDiem>& ds) : g_(g), ds_(ds) {}
+const double Dijkstra::VO_CUC = numeric_limits<double>::infinity();
 
-LoTrinh ThamQuan::loi(const string& msg) {
-    LoTrinh lt;
-    lt.hopLe = false;
-    lt.thongBao = msg;
-    return lt;
+bool KetQuaDijkstra::coDuong(int v) const {
+    return v >= 0 && v < (int)khoangCach.size() && khoangCach[v] != Dijkstra::VO_CUC;
 }
 
-bool ThamQuan::chiSoHopLe(int v) const {
-    return v >= 0 && v < g_.soDinh() && v < (int)ds_.size();
+vector<int> KetQuaDijkstra::truyVet(int v) const {
+    vector<int> duong;
+    if (!coDuong(v)) return duong;
+    for (int x = v; x != -1; x = truoc[x]) duong.push_back(x);
+    reverse(duong.begin(), duong.end());
+    return duong;
 }
 
-bool ThamQuan::chuanHoa(int batDau, const vector<int>& canGhe, vector<int>& ketQua) const {
-    ketQua.clear();
-    for (size_t i = 0; i < canGhe.size(); i++) {
-        int v = canGhe[i];
-        if (!chiSoHopLe(v)) return false;
-        if (v == batDau) continue;
-        if (find(ketQua.begin(), ketQua.end(), v) == ketQua.end()) ketQua.push_back(v);
-    }
-    return true;
-}
+KetQuaDijkstra Dijkstra::chay(const DoThi& g, int nguon) {
+    int n = g.soDinh();
+    KetQuaDijkstra kq;
+    kq.nguon = nguon;
+    kq.khoangCach.assign(n, VO_CUC);
+    kq.truoc.assign(n, -1);
+    if (nguon < 0 || nguon >= n) return kq;
 
-// Ghép các đoạn ngắn nhất giữa các điểm liên tiếp trong thuTu.
-LoTrinh ThamQuan::ghepLoTrinh(const vector<int>& thuTu) const {
-    LoTrinh lt;
-    lt.thuTuGhe = thuTu;
-    lt.tongKhoangCach = 0;
-    for (size_t i = 0; i + 1 < thuTu.size(); i++) {
-        KetQuaDijkstra kq = Dijkstra::chay(g_, thuTu[i]);
-        if (!kq.coDuong(thuTu[i + 1]))
-            return loi("Khong co duong di giua " + ds_[thuTu[i]].layTen() + " va " + ds_[thuTu[i + 1]].layTen());
-        vector<int> doan = kq.truyVet(thuTu[i + 1]);
-        // Bỏ đỉnh đầu của đoạn (trừ đoạn đầu tiên) để không bị lặp.
-        size_t bd = lt.duongDi.empty() ? 0 : 1;
-        for (size_t j = bd; j < doan.size(); j++) lt.duongDi.push_back(doan[j]);
-        lt.tongKhoangCach += kq.khoangCach[thuTu[i + 1]];
-    }
-    if (thuTu.size() == 1) lt.duongDi.push_back(thuTu[0]);
-    lt.hopLe = true;
-    return lt;
-}
+    typedef pair<double, int> P; // (khoảng cách, đỉnh)
+    priority_queue<P, vector<P>, greater<P> > pq;
+    kq.khoangCach[nguon] = 0;
+    pq.push(P(0.0, nguon));
 
-LoTrinh ThamQuan::timDuongDi(int batDau, int ketThuc) const {
-    if (!chiSoHopLe(batDau) || !chiSoHopLe(ketThuc)) return loi("Dia diem khong hop le.");
-    vector<int> thuTu;
-    thuTu.push_back(batDau);
-    thuTu.push_back(ketThuc);
-    return ghepLoTrinh(thuTu);
-}
+    while (!pq.empty()) {
+        P top = pq.top();
+        pq.pop();
+        double d = top.first;
+        int u = top.second;
+        if (d > kq.khoangCach[u]) continue; // bản ghi cũ, bỏ qua
 
-LoTrinh ThamQuan::thamQuanThamLam(int batDau, const vector<int>& canGhe, bool quayVe) const {
-    if (!chiSoHopLe(batDau)) return loi("Diem xuat phat khong hop le.");
-    vector<int> conLai;
-    if (!chuanHoa(batDau, canGhe, conLai)) return loi("Danh sach dia diem co chi so khong hop le.");
-
-    vector<int> thuTu;
-    thuTu.push_back(batDau);
-    int hienTai = batDau;
-
-    while (!conLai.empty()) {
-        KetQuaDijkstra kq = Dijkstra::chay(g_, hienTai);
-        int viTri = -1;
-        double tot = Dijkstra::VO_CUC;
-        for (size_t i = 0; i < conLai.size(); i++) {
-            if (kq.coDuong(conLai[i]) && kq.khoangCach[conLai[i]] < tot) {
-                tot = kq.khoangCach[conLai[i]];
-                viTri = (int)i;
-            }
-        }
-        if (viTri == -1) return loi("Mot so dia diem khong the den duoc tu " + ds_[hienTai].layTen());
-        hienTai = conLai[viTri];
-        thuTu.push_back(hienTai);
-        conLai.erase(conLai.begin() + viTri);
-    }
-    if (quayVe && thuTu.size() > 1) thuTu.push_back(batDau);
-    return ghepLoTrinh(thuTu);
-}
-
-LoTrinh ThamQuan::thamQuanToiUu(int batDau, const vector<int>& canGhe, bool quayVe) const {
-    if (!chiSoHopLe(batDau)) return loi("Diem xuat phat khong hop le.");
-    vector<int> dich;
-    if (!chuanHoa(batDau, canGhe, dich)) return loi("Danh sach dia diem co chi so khong hop le.");
-    int k = (int)dich.size();
-    if (k == 0) return ghepLoTrinh(vector<int>(1, batDau));
-    if (k > TOI_DA_TOI_UU) return loi("Qua nhieu dia diem de tim thu tu toi uu (toi da 15). Hay dung che do tham lam.");
-
-    // Ma trận khoảng cách ngắn nhất giữa các điểm quan tâm: nút 0 = xuất phát, 1..k = điểm cần ghé.
-    vector<int> nut;
-    nut.push_back(batDau);
-    nut.insert(nut.end(), dich.begin(), dich.end());
-    int m = k + 1;
-    vector<vector<double> > d(m, vector<double>(m, Dijkstra::VO_CUC));
-    for (int i = 0; i < m; i++) {
-        KetQuaDijkstra kq = Dijkstra::chay(g_, nut[i]);
-        for (int j = 0; j < m; j++) d[i][j] = kq.khoangCach[nut[j]];
-    }
-    for (int i = 0; i < m; i++)
-        for (int j = 0; j < m; j++)
-            if (i != j && d[i][j] == Dijkstra::VO_CUC) return loi("Co dia diem khong the den duoc, khong the lap lo trinh.");
-
-    // Held-Karp: dp[mask][i] = chi phí nhỏ nhất xuất phát từ 0, đã ghé tập mask, đang đứng ở điểm i (i thuộc 1..k).
-    int tong = 1 << k;
-    vector<vector<double> > dp(tong, vector<double>(k, Dijkstra::VO_CUC));
-    vector<vector<int> > cha(tong, vector<int>(k, -1));
-    for (int i = 0; i < k; i++) dp[1 << i][i] = d[0][i + 1];
-
-    for (int mask = 1; mask < tong; mask++) {
-        for (int i = 0; i < k; i++) {
-            if (!(mask & (1 << i)) || dp[mask][i] == Dijkstra::VO_CUC) continue;
-            for (int j = 0; j < k; j++) {
-                if (mask & (1 << j)) continue;
-                int nm = mask | (1 << j);
-                double nd = dp[mask][i] + d[i + 1][j + 1];
-                if (nd < dp[nm][j]) {
-                    dp[nm][j] = nd;
-                    cha[nm][j] = i;
-                }
+        const vector<Canh>& ke = g.layKe(u);
+        for (size_t i = 0; i < ke.size(); i++) {
+            int v = ke[i].den;
+            double nd = d + ke[i].trongSo;
+            if (nd < kq.khoangCach[v]) {
+                kq.khoangCach[v] = nd;
+                kq.truoc[v] = u;
+                pq.push(P(nd, v));
             }
         }
     }
-
-    int full = tong - 1;
-    int cuoi = -1;
-    double tot = Dijkstra::VO_CUC;
-    for (int i = 0; i < k; i++) {
-        double c = dp[full][i] + (quayVe ? d[i + 1][0] : 0.0);
-        if (c < tot) { tot = c; cuoi = i; }
-    }
-
-    // Truy vết thứ tự ghé tối ưu.
-    vector<int> thuTuNgich;
-    int mask = full, cur = cuoi;
-    while (cur != -1) {
-        thuTuNgich.push_back(nut[cur + 1]);
-        int p = cha[mask][cur];
-        mask ^= (1 << cur);
-        cur = p;
-    }
-    reverse(thuTuNgich.begin(), thuTuNgich.end());
-
-    vector<int> thuTu;
-    thuTu.push_back(batDau);
-    thuTu.insert(thuTu.end(), thuTuNgich.begin(), thuTuNgich.end());
-    if (quayVe) thuTu.push_back(batDau);
-    return ghepLoTrinh(thuTu);
+    return kq;
 }
 
-void ThamQuan::inLoTrinh(const LoTrinh& lt) const {
-    if (!lt.hopLe) {
-        cout << "[Loi] " << lt.thongBao << endl;
-        return;
+vector<int> Dijkstra::duongDiNganNhat(const DoThi& g, int s, int t, double& tongKhoangCach) {
+    KetQuaDijkstra kq = chay(g, s);
+    if (!kq.coDuong(t)) {
+        tongKhoangCach = VO_CUC;
+        return vector<int>();
     }
-    cout << "Thu tu tham quan: ";
-    for (size_t i = 0; i < lt.thuTuGhe.size(); i++) {
-        cout << ds_[lt.thuTuGhe[i]].layTen();
-        if (i + 1 < lt.thuTuGhe.size()) cout << " -> ";
-    }
-    cout << "\nLo trinh chi tiet: ";
-    for (size_t i = 0; i < lt.duongDi.size(); i++) {
-        cout << ds_[lt.duongDi[i]].layTen();
-        if (i + 1 < lt.duongDi.size()) cout << " -> ";
-    }
-    cout << "\nTong quang duong: " << lt.tongKhoangCach << endl;
+    tongKhoangCach = kq.khoangCach[t];
+    return kq.truyVet(t);
 }
