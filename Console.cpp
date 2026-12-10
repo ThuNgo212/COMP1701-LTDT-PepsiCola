@@ -30,7 +30,7 @@ int Console::docSoNguyen(const string& loiNhac, int tu, int den) const {
 
 void Console::inDanhSach() const {
     for (size_t i = 0; i < _ds.size(); i++)    
-        cout << i + 1 << ". " << _ds[i].layTen() << "\n";
+        cout << i + 1 << ". " << _ds[i].getTenDiaDiem() << "\n";
 }
 
 void Console::xuLyTimDuong() const {
